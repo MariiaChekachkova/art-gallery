@@ -1,0 +1,48 @@
+.card {
+  display: flex;
+  flex-direction: column;
+}
+
+.block {
+  background-color: var(--color-mat);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.frame {
+  aspect-ratio: 4 / 5;
+  border: 1px solid var(--color-border);
+}
+
+.title {
+  width: 75%;
+  height: 1.4rem;
+  margin-top: 1rem;
+}
+
+.line {
+  width: 50%;
+  height: 0.85rem;
+  margin-top: 0.6rem;
+}
+
+.lineShort {
+  width: 25%;
+  height: 0.8rem;
+  margin-top: 0.4rem;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block {
+    animation: none;
+  }
+}
