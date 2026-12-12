@@ -3,11 +3,13 @@ import styles from './ArtworkCard.module.css'
 
 interface ArtworkCardProps {
   artwork: Artwork
+  /** When given, a click anywhere on the card calls it. */
+  onSelect?: () => void
 }
 
-export function ArtworkCard({ artwork }: ArtworkCardProps) {
+export function ArtworkCard({ artwork, onSelect }: ArtworkCardProps) {
   return (
-    <article className={styles.card}>
+    <article className={onSelect ? `${styles.card} ${styles.selectable}` : styles.card}>
       <div className={styles.frame}>
         <img
           className={styles.image}
@@ -18,7 +20,16 @@ export function ArtworkCard({ artwork }: ArtworkCardProps) {
         />
       </div>
       <div className={styles.caption}>
-        <h2 className={styles.title}>{artwork.title}</h2>
+        <h2 className={styles.title}>
+          {onSelect ? (
+            // The button's ::after covers the whole card, so the card is one click target.
+            <button type="button" className={styles.select} onClick={onSelect}>
+              <span className={styles.clamp}>{artwork.title}</span>
+            </button>
+          ) : (
+            artwork.title
+          )}
+        </h2>
         <p className={styles.artist}>{artwork.artist}</p>
         {artwork.year && <p className={styles.year}>{artwork.year}</p>}
       </div>

@@ -421,3 +421,185 @@ Add to `NOTES.md` the section `## Feature 3` with `### Prompt` (the prompt as is
 - Положення на ширинах, крім 320, 800, 1280 і 1480px.
 - Справжній збій мережі і повільне з'єднання (стани завантаження й помилки показував підміною fetch).
 - Читачі екрана.
+
+## Feature 4
+
+### Prompt
+
+Додай модальне вікно з детальною інформацією про картину, яке відкривається при кліку на картку.
+
+У модальному вікні покажи збільшене зображення картини, назву, автора, рік створення, техніку, розміри та опис, якщо ці дані доступні в API музею.
+
+Збережи поточний стиль галереї. Модальне вікно має коректно відображатися у світлій і темній темах, на мобільних та десктопних екранах.
+
+Готово, коли клік на картку відкриває модальне вікно з відповідними даними картини, а вікно закривається кнопкою, клавішею Esc і кліком поза ним. У вікні немає undefined, null і порожніх полів. Перевір відкриття різних карток, усі три способи закриття, відображення картин із неповними даними та роботу в обох темах.
+
+Використовуй наявні компоненти карток галереї, типи даних і CSS-змінні як основу. Не змінюй існуючу функціональність без необхідності.
+
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+
+Якщо в консолі є помилки, наведи їх.
+
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 4» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+- Додати перевірку модального вікна на ширині 320px і 360px.
+- Додати перевірку прокручування довгого опису і доступності кнопки закриття під час прокручування.
+- Переконатися, що перетворення HTML-опису на звичайний текст зберігає переноси рядків і не спричиняє завантаження сторонніх ресурсів.
+- У `htmlToText` видаляти також вміст тегів `script` і `style`; парсинг HTML не повинен спричиняти завантаження сторонніх ресурсів; розглянути інертний елемент `template` замість `DOMParser`.
+
+### Plan
+
+#### Art Gallery — Feature 4: painting detail modal
+
+##### Context
+
+The gallery shows 20 cards (image, title, artist, year) from the Cleveland Museum of Art API. A click on a card does nothing. We add a modal window with details: larger image, title, artist, date, technique, dimensions and description. It must follow the current style (CSS variables, serif titles, mat frame), work in light and dark themes, on mobile and desktop. It closes with a button, Esc, and a click outside. Missing fields are hidden: no `undefined`, `null` or empty rows.
+
+Agreed decisions:
+- Data: extend the existing list request with `technique`, `measurements`, `description`. No second request; the modal opens at once.
+- Description: plain text. HTML tags are removed, `<br>` becomes a line break. No `dangerouslySetInnerHTML`.
+- Image: the same `web` image as on the card (~750 px, already cached).
+- Dimensions: the full `measurements` string; each part after `;` on its own line.
+- No new dependencies. UI text in English, like the existing UI.
+
+API facts checked with curl (1000 paintings, `type=Painting&has_image=1`):
+- `technique` and `creation_date`: always present. `measurements`: missing in 3. `description`: missing in 8. `creators`: empty in some (card already shows "Unknown artist").
+- `description` contains HTML in many records (`<em>`, `<br>`), e.g. ids 92937, 93014.
+- The default 20 cards all have every field, so incomplete data must be simulated in the browser check.
+
+##### Plan
+
+###### 1. Notes
+
+Add to `NOTES.md` the section `## Feature 4` with `### Prompt` (the prompt as is), `### Plan changes` (in Ukrainian, or "None"), `### Plan` (this plan, headings 3 levels lower).
+
+###### 2. Data (`src/api/artworks.ts`)
+
+- `fields`: add `technique,measurements,description`.
+- `ApiArtwork`: add `technique`, `measurements`, `description` as `string | null`.
+- `Artwork`: add optional `technique?: string`, `dimensions?: string[]`, `description?: string`. A field is set only when it has non-empty text after trimming.
+- New exported helper `htmlToText(html)`:
+  - Replace `<br>` with `\n` and `</p>` with `\n\n` before parsing, so line and paragraph breaks are kept.
+  - Parse with an inert `<template>` element: `const template = document.createElement('template'); template.innerHTML = html`. The parsed nodes go to `template.content`, which belongs to an inert document without a browsing context. So scripts and event handlers (`onerror`) do not run, and `<img>`, `<link>`, `<iframe>`, `<video>` do not load anything. The template is never added to the page. Chosen over `DOMParser`: same inert behavior, but it parses into one fragment instead of a full document.
+  - Remove `script`, `style` and `noscript` elements from `template.content` before reading text (`querySelectorAll(...).forEach(el => el.remove())`), because `textContent` would otherwise include their code.
+  - Read `template.content.textContent`. This also decodes entities like `&amp;`.
+  - Collapse only spaces and tabs (`[ \t]+` → one space), trim spaces around each line, reduce 3+ newlines to 2, trim the whole text. Newlines are not collapsed.
+  - Shown with `white-space: pre-line`, so `\n` appears as a line break.
+- `dimensions`: `measurements.split(';')`, trim each part, drop empty parts.
+- Existing fields and behavior stay as they are.
+
+###### 3. Card click (`ArtworkCard`)
+
+- New optional prop `onSelect?: () => void`.
+- When given, the title text is wrapped in `<button type="button">` inside the `<h2>`. Its `::after` covers the whole card (card gets `position: relative`), so a click anywhere on the card opens the modal. Keyboard: Tab to the card, Enter/Space opens. Accessible name = title.
+- Styles: button resets to look like the current title; `cursor: pointer`; `focus-visible` outline around the card in `--color-text`; subtle hover (e.g. frame border in `--color-muted`). The visual layout of the card does not change.
+
+###### 4. Modal (`src/components/ArtworkModal/ArtworkModal.tsx` + `.module.css`)
+
+- Native `<dialog>` opened with `showModal()`: browser handles top layer, focus trap, Esc and returning focus to the card.
+- Props: `artwork: Artwork | null`, `onClose: () => void`. Effect: `showModal()` when `artwork` is set, `close()` when it is `null`. The `close` event calls `onClose` (covers Esc).
+- Closing:
+  - Button "×" (SVG icon, `aria-label="Close"`) in the top-right corner, styled like `ThemeToggle`.
+  - Esc: native `cancel` → `close`.
+  - Click outside: `onClick` on the `<dialog>` with `event.target === dialog`; the dialog has no padding, inner wrapper holds the content, so only the backdrop area hits the dialog itself.
+- Content:
+  - Image in a mat frame (`--color-mat`, `--color-border`), `object-fit: contain`, `max-height` so it fits the screen.
+  - `<h2>` title (serif, like cards but larger), artist line.
+  - `<dl>` with rows "Date", "Technique", "Dimensions" (each dimension part on its own line). Each row is rendered only if its value exists.
+  - Description `<p>` with `white-space: pre-line`, only if present.
+  - `aria-labelledby` points to the title.
+- Layout:
+  - Desktop (≥ 768 px): two columns, image left, text right; width up to ~1100 px; `max-height: 90vh`, text column scrolls.
+  - Mobile: one column, image on top, text below; dialog nearly full screen with small margins; the inner content wrapper scrolls.
+  - The `<dialog>` itself does not scroll (`overflow: hidden`). The close button is positioned on the dialog, outside the scroll area, so it stays visible and clickable at any scroll position. It has a `--color-bg` background, so it stays readable over the image.
+  - Long description: no clamping; the scroll area shows all text.
+- Theme: only CSS variables (`--color-bg`, `--color-text`, `--color-muted`, `--color-mat`, `--color-border`, fonts). `::backdrop`: semi-transparent dark overlay that works in both themes.
+- Page scroll is locked while the dialog is open (`:global(html:has(dialog[open])) { overflow: hidden }` in the module).
+
+###### 5. Wiring (`src/components/Gallery/Gallery.tsx`)
+
+- `Gallery` holds `selected: Artwork | null`; passes `onSelect` through `GalleryContent` to each `ArtworkCard`; renders `<ArtworkModal artwork={selected} onClose={() => setSelected(null)} />`.
+- Search, loading, error and theme logic stay unchanged.
+
+###### 6. Checks
+
+- `npm run lint` and `npm run build` must pass.
+- Browser (Claude in Chrome, new tab, `npm run dev`):
+  1. Open 3 different cards (first, middle, last): each modal shows the right title, artist, date, technique, dimensions, description; text has no `undefined`, `null`, HTML tags or empty rows (checked via JS on dialog text and `dd` elements). One of them with HTML in the description (e.g. a card with `<em>`).
+  2. Close by button, by Esc, by click on the backdrop; also click inside the dialog does not close it. After each close: `dialog.open === false`, focus back on the card.
+  3. Keyboard: Tab to a card, Enter opens.
+  4. Incomplete data: patch `window.fetch` in the page to remove `description`, `measurements`, `creators`, `creation_date` from some records, then reload data (search/clear) → open those cards: rows are hidden, artist shows "Unknown artist", no empty labels. Also try a real record without a description via search, if one is found.
+  5. Light and dark themes: screenshots of the open modal in both.
+  6. Mobile and desktop: screenshots at desktop width and in iframes 320 px and 360 px wide (window resize did not work in earlier features). At 320 and 360 px: no horizontal scroll, image and text fit, close button visible; all three close methods work inside the iframe.
+  7. Long description: open the card with the longest description (or patch one record with a long text) at desktop width, 320 px and 360 px. Scroll the content to the end: the full text is reachable. At the top, middle and bottom scroll positions: the close button is visible (`getBoundingClientRect` inside the dialog box) and a click on it closes the dialog.
+  8. `htmlToText`: in the page, import it from `/src/api/artworks.ts` (Vite dev server) and run it on test strings:
+     - `a<br>b`, `<p>a</p><p>b</p>`, `<em>x</em> &amp; y` → expected `a\nb`, `a\n\nb`, `x & y`.
+     - `<img src="https://example.invalid/x.png" onerror="window.__pwned=1"><script>window.__pwned=2</script><style>p{color:red}</style><link rel="stylesheet" href="https://example.invalid/x.css">t` → expected `t` (no script or style text); `window.__pwned` stays undefined; no request to `example.invalid` in the network log and in `performance.getEntriesByType('resource')`.
+     - In the modal of a real record with `<br>` (e.g. id 93014): the line break is visible.
+  9. Read the console after each step and list any errors.
+- Not covered: Safari/Firefox, real phone, screen reader, automated tests (the project has none).
+
+No commit: I commit only when you ask.
+
+### Code review
+
+- `src/api/artworks.ts:69`: опис рвався посеред речення. У 7 з 1000 картин опис містить символи `\r` — переноси з музейних етикеток (наприклад, записи 146196 і 113026). HTML-парсер перетворював `\r` на `\n`, `htmlToText` зберігав перенос, а `white-space: pre-line` його показував. Рішення: перед заміною `<br>` і `</p>` замінювати сирі `\r\n`, `\r` і `\n` на пробіл, щоб переноси давали лише `<br>` і `</p>`. Виправлено.
+- `src/components/ArtworkModal/ArtworkModal.tsx:26`: виділення тексту закривало вікно. Якщо почати виділяти текст опису і відпустити кнопку миші на фоні, `click` приходив на `<dialog>`, і перевірка `event.target === event.currentTarget` спрацьовувала. Рішення: запам'ятовувати, де почалося і де закінчилося натискання (`pointerdown` і `pointerup`), і закривати вікно лише тоді, коли обидва на фоні. Виправлено. Під час повторної перевірки виявилося, що зворотний випадок (натиснути на фоні, відпустити у вікні) теж закривав вікно; виправлення охоплює обидва напрямки.
+- `src/components/ArtworkModal/ArtworkModal.tsx:84`: `key={line}` давав однакові ключі, якщо рядки розмірів однакові. У 1000 картин таких записів немає, але API цього не забороняє. Рішення: `key={index}`, бо список статичний і не змінює порядок. Виправлено.
+- `src/components/ArtworkModal/ArtworkModal.tsx:74`: перевірка `artwork.dimensions` пропускала порожній масив, а тип `string[]` його дозволяє. Тоді з'явився б рядок «Dimensions» з порожнім значенням. Рішення: перевіряти `artwork.dimensions?.length`. Виправлено.
+- `src/components/ArtworkModal/ArtworkModal.module.css:46`: фон кнопки закриття став зайвим після перенесення кнопки на смугу з тим самим фоном. Рішення: `background: transparent` (як у `ThemeToggle`), бо без скидання кнопка отримала б стандартний сірий фон браузера. Виправлено.
+- Не виправлялось за вашим рішенням: обведення фокусу на кнопці закриття після відкриття мишею, необов'язковий `onSelect` у картці, можливе зміщення сторінки у Windows при блокуванні прокручування (гіпотеза, не перевірена).
+
+### After review
+
+- На мобільній і планшетній версіях кнопка закриття накладалася на зображення. Виправити її розташування: окрема невелика область над зображенням, кнопка в правому верхньому куті, доступна під час прокручування, не перекриває картину й текст; десктопну версію не змінювати. Зроблено: в одноколонковому макеті (до 767 px) кнопка отримала окремий рядок над областю прокручування. Двоколонковий макет від 768 px не змінювався; я повідомив, що там текст під час прокручування проходить під кнопкою.
+- На мобільній версії кнопка була візуально притиснута до нижнього краю смуги. Відцентрувати її по вертикалі з однаковими відступами, смуга не надто висока, фон як у вікна; також зробити окрему область для кнопки у двоколонковому макеті від 768 px. Зроблено: в усіх макетах кнопка стоїть на окремій смузі над областю прокручування (висота 57 px, відступи по 8 px зверху, знизу і праворуч, фон `--color-bg`, лінія `--color-border` знизу). На десктопі відступи над картиною й текстом зменшено до 1,5rem, висоту зображення перераховано з урахуванням смуги.
+- Ви самостійно перевірили всі змінені та нові файли Feature 4. Візуально та функціонально результат вас влаштовує.
+- Провести фінальне code review усіх змін Feature 4 і NOTES.md, окремо оцінити `key={line}` і перевірку порожнього `dimensions`. Зроблено (див. Code review). Prompt і Plan збігаються з оригіналами; правки кнопки закриття після затвердження плану не були задокументовані — тепер описані тут.
+- Виправити знахідки 1–4 і прибрати зайвий фон `.close`; решту не змінювати. Зроблено.
+
+### Browser check
+
+Мої перевірки (Claude):
+
+- Відкрив 1-шу, 9-ту, 10-ту і 20-ту картки — у вікні правильні назва, автор, дата, техніка, розміри й опис; зображення завантажене; у тексті немає `undefined`, `null`, HTML-тегів і порожніх елементів.
+- Клікнув усередині вікна — вікно лишилося відкритим.
+- Закрив вікно кнопкою, Esc і кліком на фоні — вікно закривалося, фокус повертався на картку, поле пошуку і позиція прокручування сторінки не змінювалися.
+- Перевів фокус клавішею Tab на картку — обведення навколо картки; натиснув Enter — вікно відкрилося.
+- Підмінив відповідь API для 4 записів: без опису і розмірів — лише Date і Technique; без автора, дати й техніки — «Unknown artist» і лише Dimensions; без жодного поля — лише назва й «Unknown artist»; опис лише з тегів — опису немає; `;` у кінці розмірів — без порожнього рядка.
+- Знайшов пошуком справжній запис без опису («Portrait of My Daughter Alice») — опису немає, порожнього абзацу немає.
+- Темна тема на десктопі і в iframe 320 і 360 px — фон вікна темний, текст світлий, підписи приглушені.
+- Iframe 320 і 360 px — без горизонтальної прокрутки, деталі в одну колонку, усі три способи закриття працюють.
+- Прокрутив довгий опис до кінця на десктопі, 320 і 360 px — весь текст досяжний, кнопка закриття видна і клікабельна вгорі, посередині і внизу.
+- Виконав `htmlToText` на тестових рядках — `<br>`, `</p>` і `&amp;` дають очікуваний результат; вміст `<script>` і `<style>` видалено; `window.__pwned` лишився undefined; запитів до `example.invalid` немає ні в журналі мережі, ні в `performance`; контрольний `new Image()` створив запит.
+- Після першої правки кнопки: iframe 320, 360, 600 і 767 px — кнопка над областю прокручування, не перекриває картину, відступ 9 px від верхнього і правого краю; три способи закриття працюють; темна тема працює; десктоп 1512 px без змін.
+- Після першої правки: у двоколонковому макеті (820 і 1024 px) текст під час прокручування проходив під кнопкою; на 1024 px внизу кнопка закривала частину рядка розмірів.
+- Після другої правки: iframe 320, 360, 600, 767, 768, 820 і 1024 px та десктоп 1512 px — смуга 57 px, відступи кнопки по 8 px зверху, знизу і праворуч, фон смуги як у вікна; посередині і внизу прокручування кнопка над областю прокручування і клікабельна; зображення вміщується в рамку; горизонтальної прокрутки немає.
+- Після другої правки: темна тема на 360 і 820 px і десктопі — фон смуги `rgb(26, 24, 22)`, як у вікна; кнопка, Esc і клік на фоні закривають вікно.
+- Під час code review: відкрив «The lovelorn heroine, from a Sat Sai of Bihari» — опис рвався посеред речення; виділив текст і відпустив мишу на фоні — вікно закрилося.
+- Після виправлень code review: виконав `htmlToText` на 7 тестових рядках, зокрема з `\r` і `\r\n` — усі дали очікуваний результат; скрипт не виконався, запитів до `example.invalid` немає.
+- Після виправлень: відкрив картину Sat Sai — два суцільні абзаци, розриву посеред речення немає.
+- Після виправлень: виділив текст у вікні і відпустив мишу на фоні — вікно лишилося відкритим, текст виділений; натиснув на фоні і відпустив у вікні — вікно лишилося відкритим; звичайний клік на фоні — вікно закрилося, фокус на картці.
+- Після виправлень: кнопка закриття і Esc закривають вікно.
+- Після виправлень: підмінив розміри на дві однакові частини і порожню частину — три рядки, порожнього немає, попередження React про однакові ключі в консолі немає.
+- Після виправлень: фон кнопки закриття прозорий у світлій і темній темах, на знімку кнопка виглядає так само.
+- Прочитав консоль після кожного етапу — помилок немає, лише налагоджувальні повідомлення Vite.
+
+Ваша перевірка:
+
+- Ви самостійно перевірили модальне вікно після реалізації і після правок кнопки закриття, а потім усі змінені та нові файли Feature 4. Результат вас влаштовує.
+
+Не перевірено в браузері:
+
+- Safari і Firefox.
+- Справжній телефон і планшет: мобільну версію перевіряв лише в iframe.
+- Читач екрана.
+- Перевірку порожнього масиву `dimensions` через інтерфейс: API не може його дати, перевірено лише за кодом і TypeScript.
+- Зміщення сторінки у Windows при блокуванні прокручування.
+- Чи давав старий `key={line}` попередження React: контрольної перевірки зі старим кодом не робив.

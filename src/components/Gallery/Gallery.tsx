@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ARTWORKS_LIMIT } from '../../api/artworks'
+import { ARTWORKS_LIMIT, type Artwork } from '../../api/artworks'
 import { useArtworks } from '../../hooks/useArtworks'
 import { ArtworkCard } from '../ArtworkCard/ArtworkCard'
+import { ArtworkModal } from '../ArtworkModal/ArtworkModal'
 import { ErrorMessage } from '../ErrorMessage/ErrorMessage'
 import { SearchBar } from '../SearchBar/SearchBar'
 import { SkeletonCard } from '../SkeletonCard/SkeletonCard'
@@ -18,6 +19,7 @@ interface Search {
 export function Gallery() {
   const [input, setInput] = useState('')
   const [search, setSearch] = useState<Search>({ id: 0, query: '' })
+  const [selected, setSelected] = useState<Artwork | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const { state, retry } = useArtworks(search.query, search.id)
 
@@ -43,7 +45,8 @@ export function Gallery() {
   return (
     <>
       <SearchBar value={input} onChange={handleChange} onClear={() => handleChange('')} />
-      <GalleryContent state={state} query={search.query} retry={retry} />
+      <GalleryContent state={state} query={search.query} retry={retry} onSelect={setSelected} />
+      <ArtworkModal artwork={selected} onClose={() => setSelected(null)} />
     </>
   )
 }
@@ -52,9 +55,10 @@ interface GalleryContentProps {
   state: ReturnType<typeof useArtworks>['state']
   query: string
   retry: () => void
+  onSelect: (artwork: Artwork) => void
 }
 
-function GalleryContent({ state, query, retry }: GalleryContentProps) {
+function GalleryContent({ state, query, retry, onSelect }: GalleryContentProps) {
   if (state.status === 'error') {
     return <ErrorMessage onRetry={retry} />
   }
@@ -88,7 +92,7 @@ function GalleryContent({ state, query, retry }: GalleryContentProps) {
       <ul className={styles.grid}>
         {state.artworks.map((artwork) => (
           <li key={artwork.id}>
-            <ArtworkCard artwork={artwork} />
+            <ArtworkCard artwork={artwork} onSelect={() => onSelect(artwork)} />
           </li>
         ))}
       </ul>
