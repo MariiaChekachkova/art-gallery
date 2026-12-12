@@ -291,3 +291,133 @@ No commit: I commit only when you ask.
 - Вузький екран.
 - Читачі екрана.
 - Очищення таймера при розмонтуванні компонента `Gallery` (перевірено лише за кодом).
+
+## Feature 3
+
+### Prompt
+
+Додай перемикач світлої і темної теми.
+
+Вибрана тема зберігається після перезавантаження сторінки.
+
+Готово, коли у світлій темі зберігається поточний дизайн галереї, а в темній темі фон стає темним, текст — світлим, усі елементи інтерфейсу залишаються читабельними. Перемикач дозволяє змінювати тему в обох напрямках. Після перезавантаження сторінки вибрана тема зберігається. Перевір перемикання та перезавантаження сторінки для обох тем.
+
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+
+Якщо в консолі є помилки, наведи їх.
+
+Перед планом спитай мене про все, що незрозуміло.
+
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 3» з підрозділами Prompt, Plan changes і Plan.
+
+У Prompt встав цей промпт без змін.
+
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Art Gallery — Feature 3: light / dark theme toggle
+
+##### Context
+
+The gallery has one light design (milk background, dark text). All colors already live in CSS variables in `src/index.css` (`--color-bg`, `--color-text`, `--color-muted`, `--color-mat`, `--color-border`); no component has hard-coded colors. We add a toggle that switches between light and dark themes. The chosen theme is saved and comes back after a page reload. The light theme keeps the current design unchanged.
+
+Agreed decisions:
+- First visit (nothing saved): light theme. The OS setting is ignored.
+- Toggle: sun/moon icon button in the top-right corner of the header. The title stays centered.
+- Dark palette: warm charcoal background, cream text.
+- No new dependencies. UI text in English, like the existing UI.
+
+##### Plan
+
+###### 1. Notes
+
+Add to `NOTES.md` the section `## Feature 3` with `### Prompt` (the prompt as is), `### Plan changes` (in Ukrainian, or "None"), `### Plan` (this plan, headings 3 levels lower).
+
+###### 2. Theme colors
+
+- `src/index.css`: keep the current `:root` values (light theme). Add `:root[data-theme='dark']` that overrides only the color variables and sets `color-scheme: dark`:
+  - `--color-bg: #1a1816`, `--color-text: #ece6dc`, `--color-muted: #a39a8d`, `--color-mat: #25221f`, `--color-border: #38332d` (final values may be tuned in the browser for readability; text and muted text must keep a contrast of at least 4.5:1 on the background).
+- Components need no color changes: they already use the variables (cards, skeletons, search field, error box, "Try again" button hover).
+
+###### 3. Saving and restoring the theme
+
+- Storage: `localStorage`, key `art-gallery-theme`, values `'light'` | `'dark'`. Any other value or no value → light. Reading and writing are wrapped in `try/catch` (storage can be blocked); on failure the toggle still works, only without saving.
+- `index.html`: a small inline `<script>` in `<head>` reads the key and sets `data-theme="dark"` on `<html>` before the page renders. This prevents a flash of the light theme on reload in the dark theme.
+- New `src/hooks/useTheme.ts`: `useTheme()` returns `{ theme, toggleTheme }`. The initial state is read from `document.documentElement.dataset.theme` (already set by the inline script). An effect writes `data-theme` on `<html>` and saves the value to `localStorage` when the theme changes.
+
+###### 4. Toggle UI
+
+- New `src/components/ThemeToggle/ThemeToggle.tsx` + `ThemeToggle.module.css`:
+  - `<button type="button">` with an inline SVG icon: moon in the light theme, sun in the dark theme.
+  - `aria-label` and `title`: "Switch to dark theme" / "Switch to light theme".
+  - Style: about 2.5rem square, transparent background, icon in `--color-muted`, `--color-text` on hover, `focus-visible` outline in `--color-text`, like other buttons.
+- `src/App.tsx` / `App.module.css`: render `<ThemeToggle>` inside the header. The header gets `position: relative`; the toggle is absolutely positioned in the top-right corner, so the centered title does not move.
+
+###### 5. Checks
+
+- `npm run lint` and `npm run build` must pass.
+- In the browser (Claude in Chrome, `npm run dev`):
+  1. Fresh start (key removed): light theme; screenshot; compare with the current look (only the new icon is added).
+  2. Click the toggle → dark: background dark, text light; check header, search field and placeholder, cards (mat, title, artist, year), × button, skeletons during a search, "No paintings found" message. Check `localStorage` value and `data-theme`.
+  3. Reload → dark theme stays, no light flash visible.
+  4. Click the toggle → light. Reload → light stays.
+  5. Keyboard: Tab to the toggle, focus outline visible, Enter/Space switch the theme.
+  6. Read the console for errors in each step.
+- The error state ("Try again") in the dark theme: I will try to show it by blocking the API request in the browser; if I cannot, I will report it as not checked.
+- Not covered: other browsers, a real slow connection, automated tests (the project has none).
+
+### Code review
+
+- `src/App.module.css:14`: на вузькому екрані кнопка теми могла заходити на заголовок. На ширині 320px кнопка займала 16–56px від верху, а заголовок починався з 48px, тобто вони перекривалися на 8px по вертикалі. Причина: кнопка мала `position: absolute` і не займала місця в шапці. Рішення: спершу збільшити мінімальний верхній відступ шапки з `3rem` до `4rem`. Потім, після пояснення, що це лише частково прибирає причину, винести кнопку в окремий рядок над заголовком (варіант 1). Виправлено.
+
+### After review
+
+- Виправити знахідку /code-review (збільшити верхній відступ шапки), перевірити в браузері на ширині 320px і не вносити інших змін. Зроблено.
+- Пояснити, чи ця правка прибирає причину чи лише ховає симптом. Пояснення: частково. Перекриття зникло на всіх ширинах, але тільки тому, що числа у двох різних правилах CSS збіглися. Кнопка з `position: absolute` і далі не займала місця в шапці. Якби кнопку збільшили, перекриття повернулося б. По горизонталі місце теж не було зарезервоване.
+- Перейти на варіант 1 (кнопка в окремому рядку над заголовком), зберегти дизайн максимально близьким до наявного, перевірити на мобільному і десктопному екранах в обох темах, інших змін не вносити. Зроблено. На ширинах 320, 1280 і 1480px положення елементів не змінилися. На 800px заголовок на 8px нижчий.
+
+### Browser check
+
+Мої перевірки (Claude):
+
+- Видалив збережену тему з `localStorage` і перезавантажив сторінку — світла тема, 20 карток, іконка місяця в правому верхньому куті, у `localStorage` одразу записалося `light`.
+- Клікнув перемикач — темна тема: фон `rgb(26, 24, 22)`, текст `rgb(236, 230, 220)`, у `localStorage` `dark`, `aria-label` «Switch to light theme».
+- Перезавантажив сторінку в темній темі — тема лишилася темною.
+- Ввів `zzqxnotfound` у темній темі — повідомлення «No paintings found for “zzqxnotfound”» читабельне, кнопка × видна.
+- Підмінив fetch на запит, що ніколи не завершується, і дописав `a` — скелетони видно, але на темному фоні вони слабко виділяються.
+- Підмінив fetch на помилку мережі і дописав `b` — повідомлення про помилку і кнопка «Try again» читабельні.
+- Навів курсор на «Try again» — кнопка інвертується: світлий фон, темний текст.
+- Повернув справжній fetch і поставив фокус на перемикач через JS (не клавішею Tab) — обведення фокусу суцільне, кольору тексту.
+- Натиснув Enter на перемикачі — світла тема, у `localStorage` `light`.
+- Натиснув пробіл на перемикачі — темна тема; потім клікнув через JS — знову світла.
+- Перезавантажив сторінку у світлій темі — тема лишилася світлою.
+- Записав `dark` у `localStorage` і перезавантажив — темна тема, 20 карток; записав `light` і перезавантажив — консоль без помилок, лише налагоджувальні повідомлення Vite.
+- Після першої правки /code-review: змінив розмір вікна до 320px — ширина сторінки лишилася 1512px, тому далі перевіряв в iframe.
+- Після першої правки: відкрив сторінку в iframe шириною 320px (темна тема) — кнопка 16–56px від верху, заголовок починається з 64px, проміжок 8px; по горизонталі від тексту заголовка до кнопки 12px; на знімку іконка над заголовком, без перекриття.
+- Перед варіантом 1: виміряв положення в iframe шириною 320, 1280 і 1480px — заголовок починається з 64, 96 і 96px.
+- Після варіанту 1: виміряв ширини 320, 800, 1280 і 1480px у світлій і темній темах — на 320, 1280 і 1480px положення кнопки, заголовка, підзаголовка і поля пошуку збігаються з попередніми до пікселя; на 800px заголовок починається з 72px (за розрахунком до правки було 64px); у двох темах положення однакові.
+- Після варіанту 1: відкрив два iframe шириною 320px, світлий і темний — на знімку кнопка над заголовком в обох темах, нічого не перекривається.
+- Після варіанту 1: клікнув перемикач у світлому iframe шириною 320px — тема стала темною, `aria-label` «Switch to light theme».
+- Після варіанту 1: перезавантажив сторінку на десктопі (ширина 1485px) — темна тема збереглася; на знімку кнопка в правому верхньому куті над заголовком.
+- Після варіанту 1: клікнув перемикач на десктопі — світла тема, у `localStorage` `light`.
+- Після варіанту 1: перезавантажив сторінку і прочитав консоль — помилок немає, лише налагоджувальні повідомлення Vite.
+
+Ваша перевірка:
+
+- Після останньої правки (кнопка теми в окремому рядку над заголовком) ви самостійно перевірили перемикання тем, збереження теми після перезавантаження, відображення на мобільному екрані через Chrome DevTools (не на реальному телефоні) та зовнішній вигляд сторінки. Проблем не виявили.
+
+Не перевірено в браузері:
+
+- Чи немає миготіння світлої теми під час перезавантаження в темній темі: зчитування йшло після завантаження сторінки і не може його зафіксувати.
+- Safari і Firefox.
+- Справжній телефон: мобільну версію перевіряли лише в iframe шириною 320px (я) і в режимі мобільного пристрою Chrome DevTools (ви).
+- Положення на ширинах, крім 320, 800, 1280 і 1480px.
+- Справжній збій мережі і повільне з'єднання (стани завантаження й помилки показував підміною fetch).
+- Читачі екрана.

@@ -5,8 +5,15 @@
 }
 
 .header {
-  padding: clamp(3rem, 8vw, 6rem) 0 clamp(2rem, 5vw, 4rem);
+  padding: clamp(1rem, 3vw, 1.5rem) 0 clamp(2rem, 5vw, 4rem);
   text-align: center;
+}
+
+/* The toggle has its own row, so the title can never run under it. */
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: clamp(0.5rem, 8vw - 4rem, 2rem);
 }
 
 .title {

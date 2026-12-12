@@ -18,6 +18,16 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+:root[data-theme='dark'] {
+  --color-bg: #1a1816;
+  --color-text: #ece6dc;
+  --color-muted: #a39a8d;
+  --color-mat: #25221f;
+  --color-border: #38332d;
+
+  color-scheme: dark;
+}
+
 *,
 *::before,
 *::after {

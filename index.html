@@ -6,6 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A catalog of paintings from the Cleveland Museum of Art." />
     <title>Art Gallery</title>
+    <script>
+      // Apply the saved theme before the first paint, so a dark page does not flash light.
+      // The key must match STORAGE_KEY in src/hooks/useTheme.ts.
+      try {
+        if (localStorage.getItem('art-gallery-theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+        }
+      } catch {
+        // Storage can be blocked; fall back to the light theme.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
