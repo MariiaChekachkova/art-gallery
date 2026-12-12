@@ -155,3 +155,139 @@ No commit: I commit only when you ask.
 - Після виправлень: перезапустив сервер із хибним URL і відкрив сторінку — «We couldn’t load the collection. Please try again.», кнопка «Try again», `role="alert"`.
 - Після виправлень: підмінив fetch на відповідь `{"data": []}` і клікнув «Try again» — «No paintings to show right now», кнопка «Try again», `role="status"`, 0 карток.
 - Після виправлень: підмінив fetch так, що у 8 з 30 записів немає `images.web`, і клікнув «Try again» — 20 карток, 20 зображень, перша картка «View of Schroon Mountain, Essex County, New York, After a Storm».
+
+## Feature 2
+
+### Prompt
+
+Додай над каталогом картин поле пошуку за ключовим словом через Cleveland Museum of Art API. Використай наявну логіку запитів до API.
+
+Коли нічого не знайдено, сторінка показує повідомлення про це.
+
+Готово, коли після введення пошукового запиту відображаються лише відповідні картини, під час завантаження видно індикатор, а за відсутності результатів — відповідне повідомлення. Після очищення поля пошуку знову відображається початковий каталог із 20 картин.
+
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+Якщо в консолі є помилки, наведи їх.
+
+Перед планом спитай мене про все, що незрозуміло.
+
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 2» з підрозділами Prompt, Plan changes і Plan.
+
+У Prompt встав цей промпт без змін.
+
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Art Gallery — Feature 2: keyword search
+
+##### Context
+
+The catalog page shows 20 paintings from the Cleveland Museum of Art Open Access API (`src/api/artworks.ts`). We add a keyword search field above the catalog. The search uses the same API request logic. During loading the page shows the existing skeleton cards. When nothing is found, the page shows a message. When the field is cleared, the initial catalog of 20 paintings comes back.
+
+Agreed decisions:
+- Search starts while typing, 400 ms after the last keystroke (debounce). An older request is cancelled when a new one starts.
+- Up to 20 results, the same logic as the catalog (request 30 → drop items without an image → first 20). No pagination.
+- A × button inside the field when it is not empty. Esc also clears the field.
+- Empty result: `No paintings found for “{query}”`, no "Try again" button.
+- UI text in English, like the existing UI.
+
+API facts checked with curl:
+- `GET /api/artworks/?q=<keyword>&type=Painting&has_image=1&limit=30&fields=...` works: `monet` → 12 paintings, `water lilies` → 4, `zzqxnotfound` → 0 (`data: []`).
+
+##### Plan
+
+###### 1. Notes
+
+Add to `NOTES.md` the section `## Feature 2` with `### Prompt` (the prompt as is), `### Plan changes` (in Ukrainian, or "None"), `### Plan` (this plan, headings 3 levels lower).
+
+###### 2. Data layer
+
+- `src/api/artworks.ts`: `fetchArtworks(signal?, query = '')`. `buildArtworksUrl(query)` adds `q` to the existing `URLSearchParams` only when the trimmed query is not empty. Everything else (filters, `FETCH_LIMIT`, `toArtwork`, slice to 20, error on non-2xx) stays the same.
+- `src/hooks/useArtworks.ts`: `useArtworks(query)`. The effect depends on `[query, attempt]` and keeps the `AbortController`, so a new query cancels the old request. To show loading on every new query without `setState` inside the effect, the hook stores the request key (`query` + `attempt`) with the result; if the stored key differs from the current key, the hook returns `{ status: 'loading' }`. `retry()` stays and repeats the current query.
+- New `src/hooks/useDebouncedValue.ts`: `useDebouncedValue(value, delayMs)` with `setTimeout` / `clearTimeout`.
+
+###### 3. UI
+
+- New `src/components/SearchBar/SearchBar.tsx` + `.module.css` (controlled component: `value`, `onChange`, `onClear`):
+  - `<form role="search">` with submit prevented (Enter does not reload the page).
+  - Visually hidden `<label>` "Search paintings", `<input type="search">`, placeholder "Search by keyword…", `autocomplete="off"`.
+  - × button (`aria-label="Clear search"`) when the value is not empty; click and Esc clear the field and keep focus in it. The native WebKit cancel button is hidden in CSS, so there is only one ×.
+  - Style: centered, max width ~32rem, thin bottom border, Inter, muted placeholder, focus outline in the text color; matches the gallery look.
+- `src/components/Gallery/Gallery.tsx`:
+  - Holds `input` state. Effective query: `input.trim() === '' ? '' : debounced.trim()`. So clearing returns to the catalog at once, without the 400 ms delay.
+  - Renders `<SearchBar>` above the content in every state (loading, error, empty, success), so the field never disappears.
+  - Loading: existing skeleton grid and "Loading collection…" (for a search: "Searching…").
+  - Error: existing `ErrorMessage` with "Try again" (repeats the current query).
+  - Success with 0 items: with a query → `No paintings found for “{query}”`, `role="status"`, no button; without a query → existing "No paintings to show right now" + "Try again".
+- `src/components/ErrorMessage/ErrorMessage.tsx`: make `onRetry` optional; no `onRetry` → no button. Existing uses do not change.
+- `src/vite-env.d.ts`, `App.tsx`: no changes.
+
+###### 4. Checks
+
+- `npm run build` and `npm run lint` must pass.
+- Browser (Claude in Chrome, new tab, `npm run dev`):
+  1. Initial page: 20 cards, search field above the grid.
+  2. Type `monet`: skeletons are visible during the request (if the request is too fast to see, I patch `fetch` with a ~5 s delay), then only the matching cards (12; I compare titles with the API response); the network shows one request with `q=monet` after the debounce, not one per keystroke.
+  3. Type `zzqxnotfound`: message `No paintings found for “zzqxnotfound”`, 0 cards.
+  4. Click ×: empty field, 20 cards of the initial catalog (same titles as in step 1). Repeat with Esc and with deleting the text by hand.
+  5. Search error: patch `fetch` to return 500 for a search → error message + "Try again"; the search field stays.
+  6. Read console messages after each step and list any errors.
+- Report: what I checked, what I saw, what I did not check (e.g. Safari/Firefox, screen readers, slow mobile network).
+
+Decision without your input: after clearing, the catalog is fetched again (no cache). It is the same request, so it gives the same 20 paintings; a cache would add code for little gain.
+
+No commit: I commit only when you ask.
+
+### Code review
+
+- `src/components/Gallery/Gallery.tsx:17`: після очищення поля і швидкого введення нового запиту (менше ніж за 400 мс) знову йшов старий пошук. Причина: `debouncedInput` ще тримав старий текст (наприклад, `monet`), а непорожнє поле брало запит саме з нього. Картини Моне на мить з'являлися під полем із текстом `deg`. Рішення: прибрати `useDebouncedValue` і перенести затримку в обробники подій у `Gallery`; очищення скасовує таймер і одразу показує каталог. Виправлено.
+- `src/hooks/useArtworks.ts:41`: під час нового запиту замість індикатора міг з'явитися старий результат. Причина: мітку запиту будували з `attempt` і тексту запиту, тож повернення до попереднього запиту (`monet` → `monetx` → `monet`), поки інший запит ще йшов, давало ту саму мітку. Рішення: лічильник `searchId`, що росте з кожним новим запитом; мітка тепер `${searchId}:${attempt}`. Виправлено.
+
+### After review
+
+- Пояснити простими словами, навіщо в `useArtworks.ts` `StoredResult`, `key` і `requestKey`, чому старої логіки зі `state` і `setState` було недостатньо і як нова логіка працює при швидкій зміні запиту. Пояснення: результат зберігається з міткою запиту, і сторінка показує його лише тоді, коли мітка збігається з поточною; інакше показує індикатор. Стара логіка не ставила `loading` при зміні запиту.
+- Виправити обидві знахідки /code-review запропонованим способом, переконатися, що таймер очищується при розмонтуванні і що ручне очищення поля працює. Зроблено. Очищення таймера при розмонтуванні перевірено лише за кодом, не в браузері.
+- Пояснити, чи правки прибирають причини обох проблем чи лише ховають симптоми. Пояснення: прибирають причини. Застарілої відкладеної копії запиту більше немає, а кожен новий запит має унікальну мітку.
+- Додати перевірку `controller.signal.aborted` у гілку успіху в `useArtworks.ts`, щоб скасований запит не міг оновити стан. Зроблено.
+
+### Browser check
+
+Мої перевірки (Claude):
+
+- Відкрив `http://localhost:5173/` — 20 карток, поле пошуку над сіткою, завантажено 16 з 20 зображень (4 мають `loading="lazy"` і були поза екраном).
+- Затримав fetch на 4 с і ввів `monet` — 20 скелетон-карток і прихований текст «Searching…», на 5 літер пішов один запит.
+- Дочекався відповіді на `monet` — 12 карток, назви й порядок збігаються з прямою відповіддю API.
+- Ввів `zzqxnotfound` — «No paintings found for “zzqxnotfound”», 0 карток, кнопки «Try again» немає, у мережі один запит із `q=zzqxnotfound`, статус 200.
+- Клікнув × — поле порожнє, фокус у полі, 20 карток із тими самими назвами, що на початку.
+- Ввів `monet` і натиснув Esc — поле порожнє, 20 початкових карток.
+- Ввів `monet` і стер текст клавішею Backspace — поле порожнє, 20 початкових карток.
+- Підмінив fetch так, щоб пошук отримав відповідь 500, і ввів `monet` — повідомлення про помилку і кнопка «Try again», у полі лишився `monet`.
+- Повернув справжній fetch і клікнув «Try again» — 12 карток.
+- Прочитав консоль — одна помилка `Error: Artworks API request failed with status 500`, її спричинила моя підміна.
+- Після виправлень /code-review: натиснув Esc і ввів `deg` окремими викликами інструмента — запити: каталог і `deg`, картини Моне не з'являлися; результат не доказовий, бо пауза між викликами могла бути довшою за 400 мс.
+- Після виправлень: через JS натиснув Esc і ввів `deg` з інтервалом 50 мс — запити: каталог і `deg`, другого `q=monet` немає, стани: скелетони → каталог → «No paintings found for “deg”».
+- Після виправлень: зберіг результат `monet`, затримав fetch на 3 с, ввів `monetx` і стер `x` — скелетони замість старих карток, потім 12 карток.
+- Після виправлень: те саме зі збереженою помилкою (відповідь 500 для `monet`) — скелетони замість помилки, потім 12 карток.
+- Після виправлень: після `monet` стер текст клавішею Backspace (5 разів) — поле порожнє, один запит каталогу, 20 початкових карток.
+- Після виправлень: після `monet` клікнув × — поле порожнє, фокус у полі, 20 початкових карток.
+- Після виправлень: на каталозі ввів і стер літеру за 100 мс — нових запитів немає, 20 карток.
+- Після виправлень: прочитав консоль — одна помилка `Error: Artworks API request failed with status 500`, її спричинила моя підміна.
+- Після додавання перевірки `aborted`: у браузері не перевіряв.
+
+Ваша перевірка:
+
+- Після останньої правки (перевірка `aborted`) ви самостійно перевірили пошук `monet`, очищення через Esc, швидке введення `degas` і повернення до початкового каталогу кнопкою очищення. Усе працює правильно.
+
+Не перевірено в браузері:
+
+- Safari і Firefox.
+- Вузький екран.
+- Читачі екрана.
+- Очищення таймера при розмонтуванні компонента `Gallery` (перевірено лише за кодом).

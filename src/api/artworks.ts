@@ -31,13 +31,15 @@ interface ApiArtworksResponse {
   data: ApiArtwork[]
 }
 
-function buildArtworksUrl(): string {
+function buildArtworksUrl(query: string): string {
   const params = new URLSearchParams({
     type: 'Painting',
     has_image: '1',
     limit: String(FETCH_LIMIT),
     fields: 'id,title,creators,creation_date,images',
   })
+  const keyword = query.trim()
+  if (keyword) params.set('q', keyword)
   return `${API_URL}/artworks/?${params}`
 }
 
@@ -63,8 +65,8 @@ function toArtwork(item: ApiArtwork): Artwork | null {
   }
 }
 
-export async function fetchArtworks(signal?: AbortSignal): Promise<Artwork[]> {
-  const response = await fetch(buildArtworksUrl(), { signal })
+export async function fetchArtworks(signal?: AbortSignal, query = ''): Promise<Artwork[]> {
+  const response = await fetch(buildArtworksUrl(query), { signal })
   if (!response.ok) {
     throw new Error(`Artworks API request failed with status ${response.status}`)
   }
